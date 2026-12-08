@@ -1787,9 +1787,13 @@ header .profile{margin-left:0}
     viewer.classList.remove('open');
     $('photoViewerImage').removeAttribute('src');
   }
-  $('photoViewerClose').addEventListener('click',closeFacilityPhoto);
-  $('photoViewer').addEventListener('click',e=>{if(e.target===$('photoViewer'))closeFacilityPhoto();});
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('photoViewer').classList.contains('open'))closeFacilityPhoto();});
+  // Der Foto-Viewer steht im HTML erst nach diesem Skript; ein direkter Zugriff liefert hier null und bricht das ganze Skript ab.
+  // Deshalb Ereignisse am document abfangen.
+  document.addEventListener('click',e=>{
+    const t=e.target;if(!t||!t.closest)return;
+    if(t.closest('#photoViewerClose')||t.id==='photoViewer')closeFacilityPhoto();
+  });
+  document.addEventListener('keydown',e=>{const v=$('photoViewer');if(e.key==='Escape'&&v&&v.classList.contains('open'))closeFacilityPhoto();});
   function renderFacilityPhotos(){
     const grid=$('facilityPhotoGrid');grid.innerHTML='';
     draftPhotos.forEach((src,index)=>{
