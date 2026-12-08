@@ -1615,6 +1615,7 @@ header .profile{margin-left:0}
     }
     mode=next;selected=-1;
     const editing=next==='boundary';
+    if(editing){try{addMapLayers();}catch(err){console.error('Kartenebenen konnten nicht angelegt werden',err);}}
     if(!editing)boundaryEditAuthorized=false;
     $('boundaryStatus').textContent=editing?'Bearbeitung aktiv · noch nicht gespeichert':'Gesperrt';
     $('undo').disabled=!editing||!history.length;$('redo').disabled=!editing||!future.length;$('deletePoint').disabled=!editing||selected<0;
@@ -1692,7 +1693,7 @@ header .profile{margin-left:0}
     refresh();
     $('hint').textContent='Grenzpunkt verschoben. Tippe auf „Speichern“, um die Änderung zu übernehmen.';
   }
-  function pointFeatureAt(e){const fs=map.queryRenderedFeatures(e.point,{layers:['boundary-points']});return fs && fs.length?fs[0]:null;}
+  function pointFeatureAt(e){try{if(!map.getLayer('boundary-points'))return null;const fs=map.queryRenderedFeatures(e.point,{layers:['boundary-points']});return fs && fs.length?fs[0]:null;}catch(err){return null;}}
 
   function hideMapContext(){ $('mapContext').classList.remove('open'); }
   function showMapContext(point,lngLat){
@@ -1891,11 +1892,11 @@ header .profile{margin-left:0}
   window.addEventListener('beforeunload',()=>{if(compassWatchId!==null)navigator.geolocation.clearWatch(compassWatchId);});
 
   map.on('load',()=>{
-    const saved=localStorage.getItem(STORAGE_KEY);if(saved){try{const parsed=JSON.parse(saved);if(Array.isArray(parsed))points=parsed.filter(p=>Array.isArray(p)&&p.length>=2&&Number.isFinite(+p[0])&&Number.isFinite(+p[1])).map(p=>[+p[0],+p[1]]);}catch(e){console.warn('Gespeicherte Grenzpunkte konnten nicht geladen werden.',e);}}
+    const saved=localStorage.getItem(STORAGE_KEY);if(saved&&mode!=='boundary'){try{const parsed=JSON.parse(saved);if(Array.isArray(parsed))points=parsed.filter(p=>Array.isArray(p)&&p.length>=2&&Number.isFinite(+p[0])&&Number.isFinite(+p[1])).map(p=>[+p[0],+p[1]]);}catch(e){console.warn('Gespeicherte Grenzpunkte konnten nicht geladen werden.',e);}}
     addMapLayers();
     try{const savedFacilities=JSON.parse(localStorage.getItem(FACILITY_KEY)||'[]');if(Array.isArray(savedFacilities))facilities=savedFacilities.filter(f=>f&&Array.isArray(f.coordinates)&&f.coordinates.length===2&&Number.isFinite(+f.coordinates[0])&&Number.isFinite(+f.coordinates[1]));}catch(e){console.warn('Standorte konnten nicht geladen werden.',e);}
     try{const savedFilters=JSON.parse(localStorage.getItem(FACILITY_FILTER_KEY)||'null');if(savedFilters&&typeof savedFilters==='object')Object.keys(visibleFacilityTypes).forEach(key=>{visibleFacilityTypes[key]=savedFilters[key]!==false;});}catch(e){}
-    renderFacilities();loadDiary();setMode('locked');refresh();renderDiaryMarkers();renderEventSpeciesFilters();updateMapWind();
+    renderFacilities();loadDiary();if(mode!=='boundary')setMode('locked');refresh();renderDiaryMarkers();renderEventSpeciesFilters();updateMapWind();
   });
 
   map.on('contextmenu',e=>{
@@ -1931,6 +1932,7 @@ header .profile{margin-left:0}
   // the exact clicked coordinate; selecting an existing vertex never adds one.
   map.on('click',e=>{
     hideMapContext();
+    if(mode==='boundary'){const h=$('hint');if(h)h.textContent='Klick erkannt (Bearbeitungsmodus aktiv, '+points.length+' Punkte). Verarbeite …';}
     if(pendingDiaryMove){
       const pending=pendingDiaryMove;pendingDiaryMove=null;setPointPickingCursor(false);
       const entry=diaryEntries.find(item=>item.id===pending.id);
@@ -1961,13 +1963,18 @@ header .profile{margin-left:0}
       window.newFacilityCoordinates=[e.lngLat.lng,e.lngLat.lat];openFacilityEditor(null);return;
     }
     if(mode==='boundary'&&isCurrentUserAdmin()){
-      if(points.length<3){
-        addBoundaryPoint(e.lngLat);
-      } else {
-        // Neuen Punkt direkt hinter dem nächstgelegenen bestehenden Grenzpunkt
-        // einfügen. So folgt er der erwarteten Reihenfolge der offenen Grenzlinie.
-        const insertAt=boundaryInsertIndexAt(e.point);
-        insertOnBoundary(e.lngLat,insertAt);
+      try{
+        if(points.length<3){
+          addBoundaryPoint(e.lngLat);
+        } else {
+          // Neuen Punkt direkt hinter dem nächstgelegenen bestehenden Grenzpunkt
+          // einfügen. So folgt er der erwarteten Reihenfolge der offenen Grenzlinie.
+          const insertAt=boundaryInsertIndexAt(e.point);
+          insertOnBoundary(e.lngLat,insertAt);
+        }
+      }catch(err){
+        console.error('Grenzpunkt setzen fehlgeschlagen',err);
+        const h=$('hint');if(h)h.textContent='Fehler beim Setzen des Punkts: '+(err&&err.message?err.message:err);
       }
     }
   });
